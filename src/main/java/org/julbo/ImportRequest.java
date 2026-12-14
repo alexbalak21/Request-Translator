@@ -8,6 +8,8 @@ import java.nio.file.Path;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.SQLException;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -17,7 +19,23 @@ public class ImportRequest {
     private static final String DEFAULT_LANORI = "FRA";
     private static final int MAX_TEXTE_LENGTH = 80;
 
-    public static void importFromCsv(Path csvInputPath) {
+    public static void importFromCsv(String ident1, Path csvInputPath) {
+        // 1. Création automatique d'une sauvegarde horodatée avant toute modification
+        try {
+            Path backupDir = Path.of("backups");
+            Files.createDirectories(backupDir);
+            String timestamp = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss"));
+            Path backupPath = backupDir.resolve(ident1.toLowerCase() + "_backup_" + timestamp + ".csv");
+
+            System.out.println("Création de la sauvegarde avant import...");
+            ExportRequest.exportToCsv(ident1, null, backupPath);
+        } catch (IOException e) {
+            System.err.println("Échec de la création du dossier de sauvegarde. Import annulé par sécurité.");
+            e.printStackTrace();
+            return;
+        }
+
+        // 2. Exécution de l'import / mise à jour
         String mergeSql = """
             MERGE INTO EXPLOIT.ATEXTRA AS target
             USING (VALUES (?, ?, ?, ?, ?, ?, ?)) AS source (CODFIC_0, ZONE_0, LANGUE_0, LANORI_0, IDENT1_0, IDENT2_0, TEXTE_0)
@@ -61,7 +79,7 @@ public class ImportRequest {
 
                 String langue = cols.get(2).trim().toUpperCase();
                 String lanori = cols.get(3).trim().isEmpty() ? DEFAULT_LANORI : cols.get(3).trim().toUpperCase();
-                String ident1 = cols.get(4).trim().toUpperCase();
+                String rowIdent1 = cols.get(4).trim().toUpperCase();
                 String ident2 = cols.get(5).trim();
                 String texte = cols.get(6).trim();
 
@@ -75,7 +93,7 @@ public class ImportRequest {
                 stmt.setString(2, ZONE);
                 stmt.setString(3, langue);
                 stmt.setString(4, lanori);
-                stmt.setString(5, ident1);
+                stmt.setString(5, rowIdent1);
                 stmt.setString(6, ident2);
                 stmt.setString(7, texte);
                 stmt.addBatch();
